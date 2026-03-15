@@ -1,0 +1,17 @@
+apiVersion: 1
+datasources:
+  - name: PolverineInfluxDB
+    type: influxdb
+    uid: polverine-influxdb        # CRITICAL: must match dashboard refs
+    url: http://influxdb:8086
+    access: proxy
+    jsonData:
+      version: Flux
+      organization: skunkyprototypes
+      defaultBucket: polverine
+      tlsSkipVerify: true
+      httpHeaderName1: "Authorization"
+    secureJsonData:
+      httpHeaderValue1: "Token ${INFLUXDB_TOKEN}"
+    isDefault: true
+    editable: false

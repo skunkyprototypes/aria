@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "polverine/sensors/pm",
+  "title": "PM Payload",
+  "description": "Particulate matter payload published by Polverine ESP32-S3 on topic polverine/sensors/pm every 10 seconds.",
+  "type": "object",
+  "required": ["pm1", "pm2_5", "pm10", "timestamp"],
+  "additionalProperties": false,
+  "properties": {
+    "pm1": {
+      "type": "number",
+      "description": "PM1.0 concentration in µg/m³",
+      "minimum": 0
+    },
+    "pm2_5": {
+      "type": "number",
+      "description": "PM2.5 concentration in µg/m³",
+      "minimum": 0
+    },
+    "pm10": {
+      "type": "number",
+      "description": "PM10 concentration in µg/m³",
+      "minimum": 0
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp of the reading (e.g. 2026-02-23T14:05:00Z)"
+    }
+  }
+}

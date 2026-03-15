@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "polverine/status",
+  "title": "Status Payload",
+  "description": "Device heartbeat and diagnostic payload published by Polverine ESP32-S3 on topic polverine/status every 10 seconds. Retained so new subscribers see the last known state immediately.",
+  "type": "object",
+  "required": ["uptime", "wifi_rssi", "firmware_ver", "timestamp"],
+  "additionalProperties": false,
+  "properties": {
+    "uptime": {
+      "type": "integer",
+      "description": "Seconds elapsed since last device boot",
+      "minimum": 0
+    },
+    "wifi_rssi": {
+      "type": "integer",
+      "description": "Wi-Fi received signal strength in dBm (negative value; closer to 0 is stronger)",
+      "maximum": 0
+    },
+    "firmware_ver": {
+      "type": "string",
+      "description": "Semantic version string of the running firmware (e.g. 1.0.0)",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp of the status report (e.g. 2026-02-23T14:05:00Z)"
+    }
+  }
+}

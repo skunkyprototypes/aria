@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "polverine/sensors/env",
+  "title": "ENV Payload",
+  "description": "Environmental sensor payload published by Polverine ESP32-S3 on topic polverine/sensors/env every 10 seconds.",
+  "type": "object",
+  "required": ["temperature", "humidity", "pressure", "voc", "timestamp"],
+  "additionalProperties": false,
+  "properties": {
+    "temperature": {
+      "type": "number",
+      "description": "Ambient temperature in °C from BME690",
+      "minimum": -40,
+      "maximum": 85
+    },
+    "humidity": {
+      "type": "number",
+      "description": "Relative humidity in % from BME690",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "pressure": {
+      "type": "number",
+      "description": "Barometric pressure in hPa from BME690",
+      "minimum": 300,
+      "maximum": 1100
+    },
+    "voc": {
+      "type": "number",
+      "description": "VOC IAQ index (0=clean, 500=extremely polluted) from BME690",
+      "minimum": 0,
+      "maximum": 500
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp of the reading (e.g. 2026-02-23T14:05:00Z)"
+    }
+  }
+}

@@ -1,0 +1,434 @@
+[
+  {
+    "id": "tab-pm-ingestion",
+    "type": "tab",
+    "label": "PM Ingestion",
+    "disabled": false,
+    "info": "Subscribes to polverine/sensors/pm, validates, writes to InfluxDB pm_readings, and publishes WHO 2021 alerts to polverine/alerts/pm",
+    "env": [],
+    "color": "#3FADB5"
+  },
+  {
+    "id": "tab-env-ingestion",
+    "type": "tab",
+    "label": "ENV Ingestion",
+    "disabled": false,
+    "info": "Subscribes to polverine/sensors/env, validates, and writes to InfluxDB env_readings",
+    "env": [],
+    "color": "#5A4FCF"
+  },
+  {
+    "id": "tab-device-status",
+    "type": "tab",
+    "label": "Device Status",
+    "disabled": false,
+    "info": "Subscribes to polverine/status and logs device uptime, RSSI, and firmware version",
+    "env": [],
+    "color": "#A0522D"
+  },
+  {
+    "id": "tab-debug",
+    "type": "tab",
+    "label": "Debug",
+    "disabled": false,
+    "info": "Debug nodes for PM and ENV validate outputs, plus a wildcard MQTT listener for all polverine/# traffic",
+    "env": [],
+    "color": "#808080"
+  },
+
+  {
+    "id": "config-mqtt-broker",
+    "type": "mqtt-broker",
+    "name": "aria-broker",
+    "broker": "mosquitto",
+    "port": "1883",
+    "clientid": "Nodered",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthRetain": "false",
+    "birthPayload": "",
+    "closeTopic": "",
+    "closeQos": "0",
+    "closeRetain": "false",
+    "closePayload": "",
+    "willTopic": "",
+    "willQos": "0",
+    "willRetain": "false",
+    "willPayload": "",
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+
+  {
+    "id": "config-influxdb",
+    "type": "influxdb",
+    "hostname": "http://influxdb",
+    "port": "8086",
+    "protocol": "http",
+    "database": "polverine",
+    "name": "polverine-influxdb",
+    "usetls": false,
+    "tls": "",
+    "influxdbVersion": "2.0",
+    "url": "http://influxdb:8086",
+    "rejectUnauthorized": false
+  },
+
+  {
+    "id": "node-pm-mqtt-in",
+    "type": "mqtt in",
+    "z": "tab-pm-ingestion",
+    "name": "polverine/sensors/pm",
+    "topic": "polverine/sensors/pm",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "config-mqtt-broker",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0,
+    "x": 140,
+    "y": 100,
+    "wires": [
+      ["node-pm-json-parse"]
+    ]
+  },
+  {
+    "id": "node-pm-json-parse",
+    "type": "json",
+    "z": "tab-pm-ingestion",
+    "name": "Parse JSON",
+    "property": "payload",
+    "action": "obj",
+    "pretty": false,
+    "x": 330,
+    "y": 100,
+    "wires": [
+      ["node-pm-validate"]
+    ]
+  },
+  {
+    "id": "node-pm-validate",
+    "type": "function",
+    "z": "tab-pm-ingestion",
+    "name": "Validate PM",
+    "func": "var p = msg.payload;\nvar errors = [];\n\nif (typeof p !== 'object' || p === null) {\n    node.error('PM payload is not an object', msg);\n    return null;\n}\n\nif (typeof p.pm1 !== 'number' || isNaN(p.pm1)) {\n    errors.push('pm1 is not a valid number (got: ' + p.pm1 + ')');\n}\nif (typeof p.pm2_5 !== 'number' || isNaN(p.pm2_5)) {\n    errors.push('pm2_5 is not a valid number (got: ' + p.pm2_5 + ')');\n}\nif (typeof p.pm10 !== 'number' || isNaN(p.pm10)) {\n    errors.push('pm10 is not a valid number (got: ' + p.pm10 + ')');\n}\n\nif (errors.length > 0) {\n    node.error('PM validation failed: ' + errors.join('; '), msg);\n    return null;\n}\n\nif (!p.timestamp) {\n    node.warn('PM payload missing timestamp, using current time');\n    msg.payload.timestamp = new Date().toISOString();\n}\n\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 510,
+    "y": 100,
+    "wires": [
+      ["node-pm-format-influxdb", "node-pm-alert", "dbg-pm-validate-out"]
+    ]
+  },
+  {
+    "id": "node-pm-format-influxdb",
+    "type": "function",
+    "z": "tab-pm-ingestion",
+    "name": "Format PM for InfluxDB",
+    "func": "var p = msg.payload;\n\nmsg.payload = [\n    {\n        measurement: 'pm_readings',\n        tags: {\n            sensor: 'polverine',\n            location: 'default'\n        },\n        fields: {\n            pm1: p.pm1,\n            pm2_5: p.pm2_5,\n            pm10: p.pm10\n        },\n        timestamp: new Date(p.timestamp)\n    }\n];\n\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 740,
+    "y": 60,
+    "wires": [
+      ["node-pm-influxdb-out"]
+    ]
+  },
+  {
+    "id": "node-pm-influxdb-out",
+    "type": "influxdb batch",
+    "z": "tab-pm-ingestion",
+    "influxdb": "config-influxdb",
+    "name": "Write pm_readings",
+    "measurement": "pm_readings",
+    "precision": "ms",
+    "retentionPolicy": "",
+    "database": "polverine",
+    "precisionV18FluxV20": "ms",
+    "org": "skunkyprototypes",
+    "bucket": "polverine",
+    "x": 980,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "node-pm-alert",
+    "type": "function",
+    "z": "tab-pm-ingestion",
+    "name": "WHO PM Alert",
+    "func": "var p = msg.payload;\nvar pm2_5 = p.pm2_5;\nvar pm10 = p.pm10;\nvar results = [];\n\n// --- PM2.5 check (WHO 2021 24-hour thresholds) ---\nvar level25 = 'good';\nvar threshold25 = 15;\nif (pm2_5 > 75) {\n    level25 = 'very_unhealthy';\n    threshold25 = 75;\n} else if (pm2_5 > 50) {\n    level25 = 'unhealthy';\n    threshold25 = 50;\n} else if (pm2_5 > 25) {\n    level25 = 'unhealthy_sensitive';\n    threshold25 = 25;\n} else if (pm2_5 > 15) {\n    level25 = 'moderate';\n    threshold25 = 15;\n}\n\nif (level25 !== 'good') {\n    var msg25 = RED.util.cloneMessage(msg);\n    msg25.payload = {\n        level: level25,\n        message: 'PM2.5 is ' + level25 + ': ' + pm2_5 + ' \u00b5g/m\u00b3',\n        threshold: threshold25,\n        value: pm2_5,\n        pollutant: 'pm2_5'\n    };\n    msg25.topic = 'polverine/alerts/pm';\n    results.push(msg25);\n} else {\n    results.push(null);\n}\n\n// --- PM10 check (WHO 2021 24-hour thresholds) ---\nvar level10 = 'good';\nvar threshold10 = 45;\nif (pm10 > 200) {\n    level10 = 'very_unhealthy';\n    threshold10 = 200;\n} else if (pm10 > 150) {\n    level10 = 'unhealthy';\n    threshold10 = 150;\n} else if (pm10 > 75) {\n    level10 = 'unhealthy_sensitive';\n    threshold10 = 75;\n} else if (pm10 > 45) {\n    level10 = 'moderate';\n    threshold10 = 45;\n}\n\nif (level10 !== 'good') {\n    var msg10 = RED.util.cloneMessage(msg);\n    msg10.payload = {\n        level: level10,\n        message: 'PM10 is ' + level10 + ': ' + pm10 + ' \u00b5g/m\u00b3',\n        threshold: threshold10,\n        value: pm10,\n        pollutant: 'pm10'\n    };\n    msg10.topic = 'polverine/alerts/pm';\n    results.push(msg10);\n} else {\n    results.push(null);\n}\n\nreturn results;",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "outputLabels": ["PM2.5 alert", "PM10 alert"],
+    "x": 740,
+    "y": 140,
+    "wires": [
+      ["node-pm-mqtt-out"],
+      ["node-pm-mqtt-out"]
+    ]
+  },
+  {
+    "id": "node-pm-mqtt-out",
+    "type": "mqtt out",
+    "z": "tab-pm-ingestion",
+    "name": "polverine/alerts/pm",
+    "topic": "polverine/alerts/pm",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "config-mqtt-broker",
+    "x": 980,
+    "y": 140,
+    "wires": []
+  },
+
+  {
+    "id": "node-env-mqtt-in",
+    "type": "mqtt in",
+    "z": "tab-env-ingestion",
+    "name": "polverine/sensors/env",
+    "topic": "polverine/sensors/env",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "config-mqtt-broker",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0,
+    "x": 140,
+    "y": 100,
+    "wires": [
+      ["node-env-json-parse"]
+    ]
+  },
+  {
+    "id": "node-env-json-parse",
+    "type": "json",
+    "z": "tab-env-ingestion",
+    "name": "Parse JSON",
+    "property": "payload",
+    "action": "obj",
+    "pretty": false,
+    "x": 330,
+    "y": 100,
+    "wires": [
+      ["node-env-validate"]
+    ]
+  },
+  {
+    "id": "node-env-validate",
+    "type": "function",
+    "z": "tab-env-ingestion",
+    "name": "Validate ENV",
+    "func": "var p = msg.payload;\nvar errors = [];\n\nif (typeof p !== 'object' || p === null) {\n    node.error('ENV payload is not an object', msg);\n    return null;\n}\n\nif (typeof p.temperature !== 'number' || isNaN(p.temperature)) {\n    errors.push('temperature is not a valid number (got: ' + p.temperature + ')');\n}\nif (typeof p.humidity !== 'number' || isNaN(p.humidity)) {\n    errors.push('humidity is not a valid number (got: ' + p.humidity + ')');\n}\nif (typeof p.pressure !== 'number' || isNaN(p.pressure)) {\n    errors.push('pressure is not a valid number (got: ' + p.pressure + ')');\n}\nif (typeof p.voc !== 'number' || isNaN(p.voc)) {\n    errors.push('voc is not a valid number (got: ' + p.voc + ')');\n}\n\nif (errors.length > 0) {\n    node.error('ENV validation failed: ' + errors.join('; '), msg);\n    return null;\n}\n\nif (!p.timestamp) {\n    node.warn('ENV payload missing timestamp, using current time');\n    msg.payload.timestamp = new Date().toISOString();\n}\n\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 510,
+    "y": 100,
+    "wires": [
+      ["node-env-format-influxdb", "dbg-env-validate-out"]
+    ]
+  },
+  {
+    "id": "node-env-format-influxdb",
+    "type": "function",
+    "z": "tab-env-ingestion",
+    "name": "Format ENV for InfluxDB",
+    "func": "var p = msg.payload;\n\nmsg.payload = [\n    {\n        measurement: 'env_readings',\n        tags: {\n            sensor: 'polverine',\n            location: 'default'\n        },\n        fields: {\n            temperature: p.temperature,\n            humidity: p.humidity,\n            pressure: p.pressure,\n            voc: p.voc\n        },\n        timestamp: new Date(p.timestamp)\n    }\n];\n\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 730,
+    "y": 100,
+    "wires": [
+      ["node-env-influxdb-out"]
+    ]
+  },
+  {
+    "id": "node-env-influxdb-out",
+    "type": "influxdb batch",
+    "z": "tab-env-ingestion",
+    "influxdb": "config-influxdb",
+    "name": "Write env_readings",
+    "measurement": "env_readings",
+    "precision": "ms",
+    "retentionPolicy": "",
+    "database": "polverine",
+    "precisionV18FluxV20": "ms",
+    "org": "skunkyprototypes",
+    "bucket": "polverine",
+    "x": 960,
+    "y": 100,
+    "wires": []
+  },
+
+  {
+    "id": "node-status-mqtt-in",
+    "type": "mqtt in",
+    "z": "tab-device-status",
+    "name": "polverine/status",
+    "topic": "polverine/status",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "config-mqtt-broker",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0,
+    "x": 140,
+    "y": 100,
+    "wires": [
+      ["node-status-json-parse"]
+    ]
+  },
+  {
+    "id": "node-status-json-parse",
+    "type": "json",
+    "z": "tab-device-status",
+    "name": "Parse JSON",
+    "property": "payload",
+    "action": "obj",
+    "pretty": false,
+    "x": 330,
+    "y": 100,
+    "wires": [
+      ["node-status-log"]
+    ]
+  },
+  {
+    "id": "node-status-log",
+    "type": "function",
+    "z": "tab-device-status",
+    "name": "Log Status",
+    "func": "var p = msg.payload;\n\nvar uptime = (p.uptime !== undefined) ? p.uptime : 'N/A';\nvar rssi   = (p.wifi_rssi !== undefined) ? p.wifi_rssi : 'N/A';\nvar fw     = (p.firmware_ver !== undefined) ? p.firmware_ver : 'N/A';\nvar ts     = (p.timestamp !== undefined) ? p.timestamp : new Date().toISOString();\n\nnode.warn(\n    '[Polverine Status] uptime=' + uptime + 's' +\n    ' | wifi_rssi=' + rssi + ' dBm' +\n    ' | firmware_ver=' + fw +\n    ' | timestamp=' + ts\n);\n\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 510,
+    "y": 100,
+    "wires": [
+      ["node-status-debug"]
+    ]
+  },
+  {
+    "id": "node-status-debug",
+    "type": "debug",
+    "z": "tab-device-status",
+    "name": "Status Payload",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 710,
+    "y": 100,
+    "wires": []
+  },
+
+  {
+    "id": "dbg-pm-validate-out",
+    "type": "debug",
+    "z": "tab-debug",
+    "name": "PM Validate Output",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 300,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "dbg-env-validate-out",
+    "type": "debug",
+    "z": "tab-debug",
+    "name": "ENV Validate Output",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 300,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "dbg-wildcard-mqtt-in",
+    "type": "mqtt in",
+    "z": "tab-debug",
+    "name": "polverine/# (all traffic)",
+    "topic": "polverine/#",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "config-mqtt-broker",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0,
+    "x": 160,
+    "y": 320,
+    "wires": [
+      ["dbg-wildcard-out"]
+    ]
+  },
+  {
+    "id": "dbg-wildcard-out",
+    "type": "debug",
+    "z": "tab-debug",
+    "name": "All MQTT Traffic",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": true,
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 420,
+    "y": 320,
+    "wires": []
+  }
+]

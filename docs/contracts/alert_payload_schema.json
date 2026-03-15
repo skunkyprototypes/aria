@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "polverine/alerts/pm",
+  "title": "PM Alert Payload",
+  "description": "PM air quality alert published by Node-RED on topic polverine/alerts/pm when WHO 2021 thresholds are crossed. CYD display subscribes to drive color-coded UI state.",
+  "type": "object",
+  "required": ["level", "message", "threshold", "value", "pollutant"],
+  "additionalProperties": false,
+  "properties": {
+    "level": {
+      "type": "string",
+      "description": "Air quality level category based on WHO 2021 thresholds",
+      "enum": ["good", "moderate", "unhealthy_sensitive", "unhealthy", "very_unhealthy", "hazardous"]
+    },
+    "message": {
+      "type": "string",
+      "description": "Human-readable description of the current air quality level and recommended action"
+    },
+    "threshold": {
+      "type": "number",
+      "description": "The WHO 2021 threshold value (µg/m³) for the triggered level boundary",
+      "minimum": 0
+    },
+    "value": {
+      "type": "number",
+      "description": "The measured pollutant concentration (µg/m³) that triggered the alert",
+      "minimum": 0
+    },
+    "pollutant": {
+      "type": "string",
+      "description": "The pollutant that triggered the alert",
+      "enum": ["pm2_5", "pm10"]
+    }
+  }
+}

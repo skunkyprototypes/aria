@@ -1,0 +1,182 @@
+# =============================================================================
+# ARIA — Air Quality Real-time IoT Analytics — Docker Compose Stack
+# Network: aria-net (bridge)
+# Services: mosquitto, influxdb, nodered, grafana
+#
+# All secrets are injected via .env — never hardcode credentials here.
+# Run `bash setup.sh` before `docker compose up -d`.
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # Mosquitto 2.x — MQTT broker
+  # Ports: 1883 (TCP), 9001 (WebSocket)
+  # ---------------------------------------------------------------------------
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"   # MQTT TCP — firmware clients
+      - "9001:9001"   # MQTT WebSocket — browser / WS clients
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    networks:
+      - aria-net
+    healthcheck:
+      # Use nc (netcat) to verify the TCP listener is accepting connections.
+      test: ["CMD-SHELL", "nc -z localhost 1883 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ---------------------------------------------------------------------------
+  # InfluxDB v2.7 — time-series database
+  # Port: 8086 (HTTP API + UI)
+  # Auto-setup: org=skunkyprototypes, bucket=polverine, retention=365d
+  # ---------------------------------------------------------------------------
+  influxdb:
+    image: influxdb:2.7
+    container_name: influxdb
+    restart: unless-stopped
+    ports:
+      - "8086:8086"   # InfluxDB HTTP API + Web UI
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+      - influxdb_config:/etc/influxdb2
+    environment:
+      # Auto-setup mode — runs once on first start, then becomes a no-op.
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_ADMIN_USER}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD}
+      DOCKER_INFLUXDB_INIT_ORG: skunkyprototypes
+      DOCKER_INFLUXDB_INIT_BUCKET: polverine
+      DOCKER_INFLUXDB_INIT_RETENTION: 365d
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_ADMIN_TOKEN}
+    networks:
+      - aria-net
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ---------------------------------------------------------------------------
+  # Node-RED — flow-based MQTT → InfluxDB bridge + alert engine
+  # Port: 1880 (editor + HTTP API)
+  # Depends on healthy mosquitto and influxdb.
+  # ---------------------------------------------------------------------------
+  nodered:
+    image: nodered/node-red:latest
+    container_name: nodered
+    restart: unless-stopped
+    #user: "1000:1000"
+    ports:
+      - "1880:1880"   # Node-RED editor + HTTP API
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      influxdb:
+        condition: service_healthy
+    entrypoint: /data/entrypoint.sh
+    volumes:
+      - nodered_data:/data
+      # flows.json is bind-mounted so it can be version-controlled.
+      # Node-RED will write runtime state to nodered_data; the bind-mount
+      # provides the initial flow definition.
+      - ./nodered/flows.json:/data/flows.json
+      # package.json triggers auto-install of node-red-contrib-influxdb on startup.
+      - ./nodered/package.json:/data/package.json
+      # entrypoint.sh generates flows_cred.json from env vars at startup.
+      - ./nodered/entrypoint.sh:/data/entrypoint.sh:ro    
+      # settings.js disables credential encryption (credentialSecret: false)
+      # so the generated flows_cred.json is read as plain JSON.
+      - ./nodered/settings.js:/data/settings.js:ro
+    environment:
+      # MQTT connection (resolved inside Docker network)
+      MQTT_HOST: ${MQTT_HOST}
+      MQTT_USER: ${MQTT_NODERED_USER}
+      MQTT_PASS: ${MQTT_NODERED_PASS}
+      # InfluxDB connection (resolved inside Docker network)
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_TOKEN: ${INFLUXDB_ADMIN_TOKEN}
+      INFLUXDB_ORG: skunkyprototypes
+      INFLUXDB_BUCKET: polverine
+    networks:
+      - aria-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:1880/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # ---------------------------------------------------------------------------
+  # Grafana OSS — dashboard and visualisation layer
+  # Port: 3000 (Web UI)
+  # Depends on healthy influxdb; datasources and dashboards are provisioned
+  # from bind-mounted YAML/JSON files.
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    #user: "472:472"
+    ports:
+      - "3000:3000"   # Grafana Web UI
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    entrypoint: /etc/grafana/entrypoint.sh
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/entrypoint.sh:/etc/grafana/entrypoint.sh:ro
+    environment:
+      # Admin credentials
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      # Disable anonymous access and self-registration
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # InfluxDB connection details — consumed by provisioned datasource YAML.
+      # INFLUXDB_TOKEN is auto-generated by entrypoint.sh from the admin token;
+      # set INFLUXDB_READ_TOKEN in .env to override with a pre-existing token.
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_ADMIN_TOKEN: ${INFLUXDB_ADMIN_TOKEN}
+      INFLUXDB_ORG: skunkyprototypes
+      INFLUXDB_BUCKET: polverine
+    networks:
+      - aria-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+# =============================================================================
+# Named volumes — managed by Docker, persisted across container restarts.
+# =============================================================================
+volumes:
+  mosquitto_data:
+  mosquitto_log:
+  influxdb_data:
+  influxdb_config:
+  nodered_data:
+  grafana_data:
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  aria-net:
+    driver: bridge

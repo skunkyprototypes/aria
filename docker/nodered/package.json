@@ -1,0 +1,8 @@
+{
+  "name": "aria-nodered",
+  "description": "Node-RED dependencies for the ARIA stack",
+  "version": "1.0.0",
+  "dependencies": {
+    "node-red-contrib-influxdb": "^0.7.0"
+  }
+}

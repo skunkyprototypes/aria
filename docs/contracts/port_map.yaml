@@ -1,0 +1,62 @@
+---
+# Polverine Docker service port map
+# All services run on the same bridge network: polverine_net
+# Host = Raspberry Pi LAN IP (set BROKER_HOST / INFLUXDB_HOST etc. in .env)
+
+services:
+  - name: mosquitto
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"   # MQTT TCP
+      - "9001:9001"   # MQTT over WebSocket
+    volumes:
+      - "./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"
+      - "./mosquitto/passwd:/mosquitto/config/passwd:ro"
+      - "./mosquitto/acl:/mosquitto/config/acl:ro"
+      - "mosquitto_data:/mosquitto/data"
+      - "mosquitto_log:/mosquitto/log"
+    network: polverine-net
+    healthcheck_cmd: "mosquitto_sub -h localhost -p 1883 -t '$$SYS/broker/uptime' -C 1 -u ${MQTT_USER} -P ${MQTT_PASS}"
+
+  - name: influxdb
+    image: influxdb:2.7
+    ports:
+      - "8086:8086"   # InfluxDB HTTP API + UI
+    volumes:
+      - "influxdb_data:/var/lib/influxdb2"
+      - "influxdb_config:/etc/influxdb2"
+    network: polverine-net
+    healthcheck_cmd: "influx ping"
+
+  - name: nodered
+    image: nodered/node-red:latest-minimal
+    ports:
+      - "1880:1880"   # Node-RED editor + HTTP API
+    volumes:
+      - "nodered_data:/data"
+      - "./nodered/flows.json:/data/flows.json:ro"
+    network: polverine-net
+    healthcheck_cmd: "wget -q -O- http://localhost:1880/healthz || exit 1"
+
+  - name: grafana
+    image: grafana/grafana-oss:latest
+    ports:
+      - "3000:3000"   # Grafana UI
+    volumes:
+      - "grafana_data:/var/lib/grafana"
+      - "./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro"
+      - "./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro"
+    network: polverine-net
+    healthcheck_cmd: "wget -q -O- http://localhost:3000/api/health || exit 1"
+
+networks:
+  - name: polverine-net
+    driver: bridge
+
+volumes:
+  - mosquitto_data
+  - mosquitto_log
+  - influxdb_data
+  - influxdb_config
+  - nodered_data
+  - grafana_data
