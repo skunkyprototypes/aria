@@ -1,29 +1,23 @@
 // =============================================================================
 // config.h — Polverine Sender board configuration
 //
-// INSTRUCTIONS FOR FIRST-TIME SETUP:
-//   1. Copy this file and fill in all <PLACEHOLDER> values.
-//   2. Never commit real credentials to source control.
-//      Add a .gitignore entry for a local override (e.g. config_local.h) if
-//      you want to keep secrets out of version history.
+// This file contains all the configuration constants for the Polverine sender firmware,
+// including Wi-Fi credentials, MQTT broker settings, sensor parameters, pin assignments,
+// timing, and other parameters.
+// Check secret.h for sensitive credentials that must be filled in before building.
 // =============================================================================
 
 #pragma once
 
-// ─── Wi-Fi ────────────────────────────────────────────────────────────────────
-#define WIFI_SSID        "YOUR_WIFI_SSID"       // <PLACEHOLDER>
-#define WIFI_PASSWORD    "YOUR_WIFI_PASSWORD"   // <PLACEHOLDER>
+#include "secret.h"    // Wi-Fi and MQTT credentials (not checked into source control)
 
+// ─── Wi-Fi ────────────────────────────────────────────────────────────────────
 // Wi-Fi connection timeout — give up and reboot after this many milliseconds
 #define WIFI_CONNECT_TIMEOUT_MS  20000UL
 
-// ─── MQTT broker ──────────────────────────────────────────────────────────────
-// Set MQTT_BROKER to the LAN IP of the Raspberry Pi running Mosquitto.
-#define MQTT_BROKER    "192.168.1.x"            // <PLACEHOLDER> — e.g. 192.168.1.100
+// ─── MQTT  ──────────────────────────────────────────────────────────────
+// MQTT broker connection parameters — see secret.h for placeholders
 #define MQTT_PORT      1883
-#define MQTT_USER      "polverine"              // <PLACEHOLDER> — must match mosquitto passwd
-#define MQTT_PASSWORD  "CHANGE-ME-STRONG"              // <PLACEHOLDER>
-#define MQTT_CLIENT_ID "polverine-01"
 
 // ─── Firmware metadata ────────────────────────────────────────────────────────
 #define FIRMWARE_VERSION "1.0.0"
