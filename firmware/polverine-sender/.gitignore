@@ -3,3 +3,8 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+lib/bsec3/src/esp32s3/libalgobsec.a
+lib/bsec3/src/esp32s3/libalgobsec.a.Size.log
+lib/bsec3/src/inc/bsec_datatypes.h
+lib/bsec3/src/inc/bsec_interface.h
+lib/bsec3/src/config/bme690

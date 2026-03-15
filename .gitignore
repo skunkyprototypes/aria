@@ -1,2 +1,14 @@
 CLAUDE.md
 docker/mosquitto/passwd
+docker/.env
+firmware/polverine-sender/.vscode
+firmware/polverine-sender/.pio
+firmware/polverine-sender/src/secret.h
+firmware/polverine-sender/lib/bsec3/src/esp32s3/libalgobsec.a
+firmware/polverine-sender/lib/bsec3/src/esp32s3/libalgobsec.a.Size.log
+firmware/polverine-sender/lib/bsec3/src/inc/bsec_datatypes.h
+firmware/polverine-sender/lib/bsec3/src/inc/bsec_interface.h
+firmware/polverine-sender/lib/bsec3/src/config/bme690
+firmware/jc2432w328-display/.vscode
+firmware/jc2432w328-display/.pio
+firmware/jc2432w328-display/src/secret.h
