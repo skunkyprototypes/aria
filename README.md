@@ -82,9 +82,6 @@ All backend services run on the same Docker host via Docker Compose on a `aria-n
 
 - **BMV080** — laser particle counter measuring PM1, PM2.5, PM10 in µg/m³ (SPI)
 - **BME690** — temperature, humidity, pressure, VOC/IAQ sensor (I2C)
-- RGB status LED (active-LOW)
-
-Board designed and manufactured by [BlackIoT Sagl](https://github.com/orgs/BlackIoT/repositories).
 
 ### CYD Display
 
